@@ -33,12 +33,14 @@ from spyder.config.manager import CONF
 from spyder.plugins.help.utils.sphinxify import (
     generate_context,
     loading,
+    render_doc_page,
     usage,
     warning,
 )
 from spyder.plugins.help.utils.sphinxthread import SphinxThread
 from spyder.utils import programs
 from spyder.utils.image_path_manager import get_image_path
+from spyder.utils.markdown import markdown_to_html, markdown_to_plaintext
 from spyder.utils.palette import SpyderPalette
 from spyder.utils.qthelpers import start_file
 from spyder.widgets.comboboxes import EditableComboBox
@@ -948,6 +950,7 @@ class HelpWidget(PluginMainWidget):
             'argspec': str,
             'note': str,
             'docstring': str,
+            'is_markdown': bool,  # optional; docstring is markdown
             'path': str,
         }
         """
@@ -958,7 +961,25 @@ class HelpWidget(PluginMainWidget):
         self._last_editor_doc = help_data
         self.object_edit.setText(help_data['obj_text'] or help_data["name"])
 
-        if self.get_conf('rich_mode'):
+        if help_data.get('is_markdown'):
+            # Markdown from language servers doesn't go through Sphinx,
+            # which expects reST docstrings.
+            if self.get_conf('rich_mode'):
+                html = render_doc_page(
+                    help_data['name'],
+                    markdown_to_html(help_data['docstring']),
+                    css_path=self.css_path,
+                )
+                self.set_rich_text_html(
+                    html, QUrl.fromLocalFile(self.css_path)
+                )
+            else:
+                plain_data = dict(
+                    help_data,
+                    docstring=markdown_to_plaintext(help_data['docstring']),
+                )
+                self.set_plain_text(plain_data, is_code=False)
+        elif self.get_conf('rich_mode'):
             self.render_sphinx_doc(help_data)
         else:
             self.set_plain_text(help_data, is_code=False)

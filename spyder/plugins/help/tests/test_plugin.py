@@ -182,6 +182,42 @@ def test_disable_show_source_on_close(help_plugin):
     assert help_plugin.get_conf("rich_mode")
 
 
+@flaky(max_runs=3)
+def test_markdown_doc_rendered(help_plugin, qtbot):
+    """Markdown docs from language servers are rendered to HTML."""
+    info = default_info_response()
+    info['name'] = 'ReactNode'
+    info['docstring'] = (
+        "```python\ndef foo(x: int) -> str\n```\n\n"
+        "Does **something** with `x`."
+    )
+    info['is_markdown'] = True
+
+    help_plugin.set_editor_doc(info)
+    # The code fence renders as a code block with the box and the colors
+    # that code has in the pages made by Sphinx (which expects reST and
+    # would show the backticks as text instead).
+    keyword = THEME_MANAGER.get_color_scheme("spyder")["keyword"][0]
+    qtbot.waitUntil(
+        lambda: check_text(
+            help_plugin.get_widget()._webpage,
+            '<div class="highlight"><pre class="literal-block"',
+            qtbot,
+        ),
+        timeout=20000,
+    )
+    assert check_text(
+        help_plugin.get_widget()._webpage,
+        f'<span style="color:{keyword}">def</span>',
+        qtbot,
+    )
+    assert check_text(
+        help_plugin.get_widget()._webpage,
+        "<strong>something</strong>",
+        qtbot,
+    )
+
+
 def test_sphinx_pages_color_code_like_the_editor():
     """Code in the pages made by Sphinx has the colors of the editor."""
     scheme = THEME_MANAGER.get_color_scheme("spyder")
