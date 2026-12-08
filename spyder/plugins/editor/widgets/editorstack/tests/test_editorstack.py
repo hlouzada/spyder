@@ -1021,3 +1021,79 @@ def test_mixed_eol_fix_keeps_first_eol(base_editor_bot, qtbot, monkeypatch,
 
 if __name__ == "__main__":
     pytest.main(['test_editor.py', '-vv', '-rw'])
+
+
+def test_python_markdown_help_is_sent_as_docstring(editor_bot, qtbot):
+    """
+    Markdown documentation of Python is sent to Help as the signature and
+    the docstring, which Sphinx renders.
+    """
+    editor_stack, editor = editor_bot
+    assert editor.language == "Python"
+    markdown = (
+        "```python\n(function) area: def area(\n    width: float\n) -> float\n"
+        "```\n---\n"
+        "Area of a square.  \n  \nParameters  \n----------  \n"
+        "width : float  \n&nbsp;&nbsp;&nbsp;&nbsp;Width in meters.  \n"
+    )
+    docstring = (
+        "Area of a square.\n\nParameters\n----------\n"
+        "width : float\n    Width in meters."
+    )
+
+    # Hover
+    editor.sig_display_object_info.connect(editor_stack.display_help)
+    with qtbot.waitSignal(editor_stack.sig_help_requested) as blocker:
+        editor.sig_display_object_info.emit(markdown, False, True)
+    (help_data,) = blocker.args
+    assert not help_data["is_markdown"]
+    assert help_data["docstring"] == docstring
+    assert help_data["argspec"].endswith(
+        "def area(\n    width: float\n) -> float"
+    )
+
+    # Completion hint, which has no signature.
+    with qtbot.waitSignal(editor_stack.sig_help_requested) as blocker:
+        editor.tooltip_widget.sig_completion_help_requested.emit(
+            "area", markdown.split("---\n")[1], True
+        )
+    (help_data,) = blocker.args
+    assert not help_data["is_markdown"]
+    assert help_data["docstring"] == docstring
+    assert help_data["argspec"] == ""
+
+
+def test_markdown_help_reaches_the_help_pane(editor_bot, qtbot):
+    """Documentation from hovers and completions is sent as markdown."""
+    editor_stack, editor = editor_bot
+    editor.language = "TypeScript"
+    markdown = "```typescript\nprint(a)\n```\n\nPrints **a**."
+
+    # Hover
+    editor.sig_display_object_info.connect(editor_stack.display_help)
+    with qtbot.waitSignal(editor_stack.sig_help_requested) as blocker:
+        editor.sig_display_object_info.emit(markdown, False, True)
+    (help_data,) = blocker.args
+    assert help_data["is_markdown"]
+    assert help_data["docstring"] == markdown
+    assert help_data["argspec"] == ""
+
+    # Completion hint
+    with qtbot.waitSignal(editor_stack.sig_help_requested) as blocker:
+        editor.tooltip_widget.sig_completion_help_requested.emit(
+            "print", markdown, True
+        )
+    (help_data,) = blocker.args
+    assert help_data["is_markdown"]
+    assert help_data["docstring"] == markdown
+
+    # Plain text keeps its signature apart from the documentation.
+    editor.language = "Python"
+    with qtbot.waitSignal(editor_stack.sig_help_requested) as blocker:
+        editor.tooltip_widget.sig_completion_help_requested.emit(
+            "print", "print(a)\n\nPrints a.", False
+        )
+    (help_data,) = blocker.args
+    assert not help_data["is_markdown"]
+    assert help_data["argspec"] == "(a)"
+    assert help_data["docstring"] == "Prints a."

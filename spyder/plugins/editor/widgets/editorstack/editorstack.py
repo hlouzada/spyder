@@ -63,6 +63,7 @@ from spyder.plugins.outlineexplorer.editor import OutlineExplorerProxyEditor
 from spyder.plugins.outlineexplorer.api import cell_name
 from spyder.plugins.switcher.api import SwitcherActions
 from spyder.utils import encoding, sourcecode
+from spyder.utils.markdown import extract_docstring_from_markdown
 from spyder.utils.misc import getcwd_or_home
 from spyder.utils.palette import SpyderPalette
 from spyder.utils.qthelpers import mimedata2url, create_waitspinner
@@ -825,8 +826,8 @@ class EditorStack(SpyderWidgetMixin, QWidget):
         editor.request_hover(line, col, offset,
                              show_hint=False, clicked=clicked)
 
-    @Slot(str, bool)
-    def display_help(self, help_text, clicked):
+    @Slot(str, bool, bool)
+    def display_help(self, help_text, clicked, is_markdown=False):
         editor = self.get_current_editor()
         if clicked:
             name = editor.get_last_hover_word()
@@ -840,7 +841,9 @@ class EditorStack(SpyderWidgetMixin, QWidget):
             # See spyder-ide/spyder#11228
             pass
 
-        self.send_to_help(name, help_text, force=True)
+        self.send_to_help(
+            name, help_text, force=True, is_markdown=is_markdown
+        )
 
     # ---- Editor Widget Settings
     @on_conf_change(section='help', option='connect/editor')
@@ -2888,8 +2891,10 @@ class EditorStack(SpyderWidgetMixin, QWidget):
         """Cursor position of one of the editor in the stack has changed"""
         self.sig_editor_cursor_position_changed.emit(line, index)
 
-    @Slot(str, str, bool)
-    def send_to_help(self, name, signature, force=False):
+    @Slot(str, str, bool, bool)
+    def send_to_help(
+        self, name, signature, force=False, is_markdown=False
+    ):
         """qstr1: obj_text, qstr2: argpspec, qstr3: note, qstr4: doc_text"""
         if not force and not self.help_enabled:
             return
@@ -2898,15 +2903,27 @@ class EditorStack(SpyderWidgetMixin, QWidget):
         language = editor.language.lower()
         signature = str(signature)
         signature = unicodedata.normalize("NFKD", signature)
-        parts = signature.split('\n\n')
-        definition = parts[0]
-        documentation = '\n\n'.join(parts[1:])
         args = ''
 
-        if '(' in definition and language == 'python':
-            args = definition[definition.find('('):]
-        else:
+        if is_markdown and language == 'python':
+            # Python docstrings are reST, which the Help plugin renders with
+            # Sphinx.
+            signature = extract_docstring_from_markdown(signature)
+            is_markdown = False
+
+        if is_markdown:
+            # A markdown document already carries the signature, usually in
+            # a code block; the Help plugin renders it whole.
             documentation = signature
+        else:
+            parts = signature.split('\n\n')
+            definition = parts[0]
+            documentation = '\n\n'.join(parts[1:])
+
+            if '(' in definition and language == 'python':
+                args = definition[definition.find('('):]
+            else:
+                documentation = signature
 
         doc = {
             'obj_text': '',
@@ -2914,6 +2931,7 @@ class EditorStack(SpyderWidgetMixin, QWidget):
             'argspec': args,
             'note': '',
             'docstring': documentation,
+            'is_markdown': is_markdown,
             'force_refresh': force,
             'path': editor.filename
         }
