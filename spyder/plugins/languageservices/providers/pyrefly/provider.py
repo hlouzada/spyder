@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 # Standard library imports
-import html
 import logging
 import re
 
@@ -31,37 +30,19 @@ from spyder.plugins.languageservices.providers.pyrefly.config import (
 
 logger = logging.getLogger(__name__)
 
-_FENCE = re.compile(r"^[ \t]*```.*$", re.MULTILINE)
-_RULE = re.compile(r"^[ \t]*-{3,}[ \t]*$", re.MULTILINE)
-_HARD_BREAK = re.compile(r" {2,}\n")
-_ESCAPED = re.compile(r"\\([\\`*_{}\[\]()#+.!-])")
+# Links to the definitions of the types of a signature, which pyrefly adds
+# as the last line of a hover.
+_LINK = r"\[[^\]\n]*\]\([^)\n]*\)"
+_GO_TO = re.compile(rf"\n*^Go to {_LINK}(?: \| {_LINK})*\s*\Z", re.MULTILINE)
 
 
-def markdown_to_plain(text: str) -> str:
-    """Plain text of the Markdown pyrefly writes in documentation.
-
-    pyrefly ignores the plain text format the client asks for. Code fences
-    and horizontal rules are dropped, hard line breaks and non-breaking
-    spaces become ordinary ones and Markdown escapes are removed.
-    """
-    text = _FENCE.sub("", text)
-    text = _RULE.sub("", text)
-    text = _HARD_BREAK.sub("\n", text)
-    text = html.unescape(text).replace("\xa0", " ")
-    text = _ESCAPED.sub(r"\1", text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
-
-
-def _plain(content):
-    if isinstance(content, lsp.MarkupContent) and content.kind == lsp.MarkupKind.Markdown:
-        return lsp.MarkupContent(
-            kind=lsp.MarkupKind.PlainText, value=markdown_to_plain(content.value)
-        )
+def _strip_go_to_links(content):
+    if isinstance(content, lsp.MarkupContent):
+        content.value = _GO_TO.sub("", content.value)
     return content
 
 
-def _plain_item(item: lsp.CompletionItem) -> lsp.CompletionItem:
-    item.documentation = _plain(item.documentation)
+def _fill_insert_text(item: lsp.CompletionItem) -> lsp.CompletionItem:
     # The LSP fallback for a missing insert text, made explicit for the
     # editor widgets that read the field.
     if item.insert_text is None and item.text_edit is None:
@@ -104,36 +85,28 @@ class PyreflyProvider(LanguageServerClientProvider):
         return [generate_pyrefly_config(self.get_conf, self._interpreter)]
 
     # ---- Features --------------------------------------------------------
-    # Documentation comes back as Markdown whatever the client asks for. The
-    # editor and the Help pane expect plain text.
     async def hover(self, params):
+        # The tooltip of the editor cannot follow links.
         hover = await super().hover(params)
         if hover is not None:
             contents = hover.contents
             if isinstance(contents, list):
-                hover.contents = [_plain(c) for c in contents]
+                hover.contents = [_strip_go_to_links(c) for c in contents]
             else:
-                hover.contents = _plain(contents)
+                hover.contents = _strip_go_to_links(contents)
         return hover
-
-    async def signature_help(self, params):
-        help_ = await super().signature_help(params)
-        if help_ is not None:
-            for signature in help_.signatures:
-                signature.documentation = _plain(signature.documentation)
-        return help_
 
     async def completion(self, params):
         result = await super().completion(params)
         if isinstance(result, lsp.CompletionList):
-            result.items = [_plain_item(item) for item in result.items]
+            result.items = [_fill_insert_text(item) for item in result.items]
         elif result is not None:
-            result = [_plain_item(item) for item in result]
+            result = [_fill_insert_text(item) for item in result]
         return result
 
     async def resolve_completion_item(self, item):
         resolved = await super().resolve_completion_item(item)
-        return None if resolved is None else _plain_item(resolved)
+        return None if resolved is None else _fill_insert_text(resolved)
 
     def _reconfigure(self):
         if self._started:
