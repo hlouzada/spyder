@@ -2133,8 +2133,9 @@ class EditorMainWidget(PluginMainWidget):
 
         # Set print editor
         self._print_editor.set_text(editor.toPlainText())
-        self._print_editor.set_language(editor.language)
+        self._print_editor.set_syntax_language(editor.highlighter.language_id)
         self._print_editor.set_font(self._font)
+        self._print_editor.highlight_all()
 
         # Create printer
         printer = SpyderPrinter(
@@ -2178,8 +2179,9 @@ class EditorMainWidget(PluginMainWidget):
 
         # Set print editor
         self._print_editor.set_text(editor.toPlainText())
-        self._print_editor.set_language(editor.language)
+        self._print_editor.set_syntax_language(editor.highlighter.language_id)
         self._print_editor.set_font(self._font)
+        self._print_editor.highlight_all()
 
         # Create printer
         printer = SpyderPrinter(
