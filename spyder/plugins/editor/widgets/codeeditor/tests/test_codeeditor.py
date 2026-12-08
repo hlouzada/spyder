@@ -1285,6 +1285,20 @@ def test_typing_a_letter_paints_one_line(codeeditor, qtbot):
     assert max(paints.heights) <= 2 * line_height < viewport.height()
 
 
+def test_input_method_query_does_not_update_the_panels(codeeditor):
+    editor = codeeditor
+    editor.set_text("x = 1\n")
+    requests = []
+    editor.updateRequest.connect(lambda rect, dy: requests.append(rect))
+
+    rect = editor.inputMethodQuery(Qt.ImCursorRectangle)
+
+    assert rect.width() == 1
+    assert editor.cursorWidth() == 0
+    assert requests == []
+    assert not editor.signalsBlocked()
+
+
 def test_brace_match_of_code_does_not_look_up_every_brace(codeeditor, qtbot):
     editor = codeeditor
     lines = [f"x{line} = foo(line, [1, 2])" for line in range(300)]
