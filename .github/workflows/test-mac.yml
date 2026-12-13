@@ -157,6 +157,7 @@ jobs:
           PYTEST_QT_API: 'pyqt6'
         run: |
           for i in 1 2 3; do
+            rm -f passed_tests*.txt
             python -m pytest -vv --timeout=120 --timeout_method=thread \
               "spyder/plugins/editor/widgets/codeeditor/tests/test_introspection.py::test_code_snippets" || exit 1
           done
