@@ -57,4 +57,26 @@ def pytest_configure(config):
     count(CallTipWidget, "show_tip")
     count(CallTipWidget, "eventFilter")
 
+    import pytestqt.wait_signal as ws
+    from pytestqt.qt_compat import qt_api
+
+    count(ws.MultiSignalBlocker, "_quit_loop_by_timeout")
+    original_exec = qt_api.exec
+
+    def exec_(obj, *args, **kwargs):
+        counts["qt_api.exec:enter"] += 1
+        try:
+            return original_exec(obj, *args, **kwargs)
+        finally:
+            counts["qt_api.exec:return"] += 1
+
+    qt_api.exec = exec_
+
+    variant = os.environ.get("HANG_VARIANT", "none")
+    if variant == "no_calltip":
+        CallTipWidget.show_tip = lambda self, *args, **kwargs: None
+    elif variant == "no_fill":
+        SnippetsExtension._fill_call_arguments = lambda self, response: None
+    counts[f"variant:{variant}"] += 1
+
     threading.Thread(target=report, daemon=True).start()
