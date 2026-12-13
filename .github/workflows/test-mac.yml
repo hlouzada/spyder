@@ -43,7 +43,7 @@ on:
         type: boolean
 
 concurrency:
-  group: test-mac-${{ github.ref }}
+  group: test-mac-intel-${{ github.ref }}
   cancel-in-progress: true
 
 env:
