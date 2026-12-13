@@ -69,7 +69,7 @@ jobs:
         INSTALL_TYPE: ['conda']
         PYTHON_VERSION: ['3.13']
         TEST_TYPE: ['fast']
-        VARIANT: ['none', 'no_calltip']
+        VARIANT: ['none']
     timeout-minutes: 90
 
     steps:
@@ -162,7 +162,7 @@ jobs:
             "spyder/plugins/editor/widgets/codeeditor/tests/test_introspection.py::test_code_snippets" &
           PID=$!
           sleep 75
-          echo "==== probe log"; cat hang_probe.log || true
+          echo "==== probe log"; cat hang_probe.log || true; echo "==== details"; cat hang_probe.log.details || true
           echo "==== sample"; sample $PID 3 -mayDie 2>&1 | head -400 || true
           wait $PID
 
