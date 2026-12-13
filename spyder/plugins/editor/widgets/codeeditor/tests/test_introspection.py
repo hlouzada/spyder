@@ -12,6 +12,7 @@ import os.path as osp
 import random
 import textwrap
 import sys
+import time
 
 # Third party imports
 from flaky import flaky
@@ -20,6 +21,7 @@ import pytest
 import pytestqt
 from qtpy.QtCore import Qt
 from qtpy.QtGui import QTextCursor
+from qtpy.QtWidgets import QApplication
 from spyder_kernels.utils.pythonenv import is_conda_env
 
 # Local imports
@@ -46,6 +48,38 @@ def displayed_labels(completion):
         completion.item(i).data(Qt.UserRole).label
         for i in range(completion.count())
     ]
+
+
+def process_events_until(condition, timeout):
+    """
+    Process events until `condition()` is true.
+
+    Raises TimeoutError when it is still false after `timeout` ms.
+
+    Use this instead of `qtbot.waitUntil` while a calltip can appear.
+    Showing the calltip on macOS processes events in a nested loop, and the
+    Cocoa event dispatcher drops a `QEventLoop.quit` called from a timer in
+    that loop. The loop of `qtbot.waitUntil` then never returns.
+    """
+    deadline = time.monotonic() + timeout / 1000
+    while not condition():
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"{condition} still false after {timeout} ms")
+        QApplication.processEvents()
+        time.sleep(0.01)
+
+
+def process_events_for(duration):
+    """
+    Process events for `duration` ms.
+
+    Use this instead of `qtbot.wait` while a calltip can appear, for the
+    reason given in `process_events_until`.
+    """
+    deadline = time.monotonic() + duration / 1000
+    while time.monotonic() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.01)
 
 
 @pytest.mark.order(1)
@@ -712,7 +746,7 @@ def test_code_snippets(completions_codeeditor, qtbot):
     assert 'test_func($0)' in {x.insert_text for x in sig.args[0]}
 
     # The placeholders come with the signature of the inserted call.
-    qtbot.waitUntil(code_editor.has_selected_text, timeout=10000)
+    process_events_until(code_editor.has_selected_text, timeout=10000)
     assert snippets.is_snippet_active
     assert code_editor.has_selected_text()
 
@@ -747,11 +781,11 @@ def test_code_snippets(completions_codeeditor, qtbot):
 
     if len(sig.args[0]) > 1:
         qtbot.keyPress(completion, Qt.Key_Tab)
-    qtbot.waitUntil(code_editor.has_selected_text, timeout=10000)
+    process_events_until(code_editor.has_selected_text, timeout=10000)
 
     # Replace selection
     qtbot.keyClicks(code_editor, 'arg1')
-    qtbot.wait(5000)
+    process_events_for(5000)
 
     # Snippets are disabled when there are no more left
     for _ in range(3):
@@ -773,7 +807,7 @@ def test_code_snippets(completions_codeeditor, qtbot):
 
     if len(sig.args[0]) > 1:
         qtbot.keyPress(completion, Qt.Key_Tab)
-    qtbot.waitUntil(code_editor.has_selected_text, timeout=10000)
+    process_events_until(code_editor.has_selected_text, timeout=10000)
 
     qtbot.keyPress(code_editor, Qt.Key_Tab)
     assert snippets.active_snippet == 2
@@ -803,7 +837,7 @@ def test_code_snippets(completions_codeeditor, qtbot):
 
     if len(sig.args[0]) > 1:
         qtbot.keyPress(completion, Qt.Key_Tab)
-    qtbot.waitUntil(code_editor.has_selected_text, timeout=10000)
+    process_events_until(code_editor.has_selected_text, timeout=10000)
 
     for _ in range(2):
         qtbot.keyPress(code_editor, Qt.Key_Tab)
@@ -832,7 +866,7 @@ def test_code_snippets(completions_codeeditor, qtbot):
 
     if len(sig.args[0]) > 1:
         qtbot.keyPress(completion, Qt.Key_Tab)
-    qtbot.waitUntil(code_editor.has_selected_text, timeout=10000)
+    process_events_until(code_editor.has_selected_text, timeout=10000)
 
     assert snippets.active_snippet == 1
 
@@ -878,7 +912,7 @@ def test_code_snippets(completions_codeeditor, qtbot):
 
     if len(sig.args[0]) > 1:
         qtbot.keyPress(completion, Qt.Key_Tab)
-    qtbot.waitUntil(code_editor.has_selected_text, timeout=10000)
+    process_events_until(code_editor.has_selected_text, timeout=10000)
 
     # Delete text
     qtbot.keyPress(code_editor, Qt.Key_Left, delay=300)
