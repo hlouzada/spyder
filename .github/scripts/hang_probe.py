@@ -72,6 +72,57 @@ def pytest_configure(config):
 
     qt_api.exec = exec_
 
+    from qtpy.QtCore import QEvent, QObject
+    from qtpy.QtWidgets import QApplication
+
+    current = {}
+    original_wait = ws.MultiSignalBlocker.wait
+
+    def wait(self):
+        current["blocker"] = self
+        return original_wait(self)
+
+    ws.MultiSignalBlocker.wait = wait
+
+    class Watcher(QObject):
+        last_check = 0.0
+
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.Timer:
+                counts[f"Timer->{type(obj).__name__}"] += 1
+            now = time.time()
+            if now - self.last_check > 0.5:
+                self.last_check = now
+                blocker = current.get("blocker")
+                app = QApplication.instance()
+                timer = getattr(blocker, "_timer", None)
+                last["state"] = (
+                    f"timer active={timer.isActive() if timer else None} "
+                    f"remaining={timer.remainingTime() if timer else None} "
+                    f"id={timer.timerId() if timer else None} "
+                    f"loop_running={blocker._loop.isRunning() if blocker else None} "
+                    f"app_state={app.applicationState()} "
+                    f"active={type(app.activeWindow()).__name__} "
+                    f"popup={type(app.activePopupWidget()).__name__} "
+                    f"modal={type(app.activeModalWidget()).__name__}"
+                )
+            return False
+
+    def install_watcher():
+        app = QApplication.instance()
+        watcher = Watcher(app)
+        app.installEventFilter(watcher)
+        current["watcher"] = watcher
+
+    original_start = qt_api.exec
+
+    def exec_watching(obj, *args, **kwargs):
+        if "watcher" not in current and QApplication.instance() is not None:
+            install_watcher()
+        return original_start(obj, *args, **kwargs)
+
+    qt_api.exec = exec_watching
+
     variant = os.environ.get("HANG_VARIANT", "none")
     if variant == "no_calltip":
         CallTipWidget.show_tip = lambda self, *args, **kwargs: None

@@ -69,7 +69,7 @@ jobs:
         INSTALL_TYPE: ['conda']
         PYTHON_VERSION: ['3.13']
         TEST_TYPE: ['fast']
-        VARIANT: ['none', 'no_calltip', 'no_fill']
+        VARIANT: ['none', 'no_calltip']
     timeout-minutes: 90
 
     steps:
