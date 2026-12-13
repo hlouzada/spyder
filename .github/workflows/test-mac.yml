@@ -68,7 +68,7 @@ jobs:
       matrix:
         INSTALL_TYPE: ['conda']
         PYTHON_VERSION: ['3.13']
-        TEST_TYPE: ['fast', 'slow']
+        TEST_TYPE: ['fast']
     timeout-minutes: 90
 
     steps:
@@ -154,22 +154,15 @@ jobs:
           QT_API: 'pyqt6'
           PYTEST_QT_API: 'pyqt6'
         run: |
-          rm -f pytest_log.txt  # Must remove any log file from a previous run
-          .github/scripts/run_tests.sh -n 0 || \
-          .github/scripts/run_tests.sh -n 1 || \
-          .github/scripts/run_tests.sh -n 2 || \
-          .github/scripts/run_tests.sh -n 3 || \
-          .github/scripts/run_tests.sh -n 4 || \
-          .github/scripts/run_tests.sh -n 5 || \
-          .github/scripts/run_tests.sh -n 6 || \
-          .github/scripts/run_tests.sh -n 7 || \
-          .github/scripts/run_tests.sh -n 8 || \
-          .github/scripts/run_tests.sh -n 9 || \
-          .github/scripts/run_tests.sh -n 10 || \
-          .github/scripts/run_tests.sh -n 11 || \
-          .github/scripts/run_tests.sh -n 12 || \
-          .github/scripts/run_tests.sh -n 13 || \
-          .github/scripts/run_tests.sh -n 14
+          export HANG_PROBE_LOG=$PWD/hang_probe.log
+          export PYTHONPATH=$PWD/.github/scripts
+          python -m pytest -vv -p hang_probe --timeout=90 --timeout_method=thread \
+            "spyder/plugins/editor/widgets/codeeditor/tests/test_introspection.py::test_code_snippets" &
+          PID=$!
+          sleep 75
+          echo "==== probe log"; cat hang_probe.log || true
+          echo "==== sample"; sample $PID 3 -mayDie 2>&1 | head -400 || true
+          wait $PID
 
       - name: Coverage
         uses: codecov/codecov-action@v6
