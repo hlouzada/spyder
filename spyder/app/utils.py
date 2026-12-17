@@ -33,7 +33,11 @@ from spyder.utils.external.dafsa.dafsa import DAFSA
 from spyder.utils.image_path_manager import get_image_path
 from spyder.utils.installers import running_installer_test
 from spyder.utils.palette import SpyderPalette
-from spyder.utils.qthelpers import file_uri, qapplication
+from spyder.utils.qthelpers import (
+    collect_garbage_in_main_thread,
+    file_uri,
+    qapplication,
+)
 from spyder.utils.theme_manager import THEME_MANAGER
 
 # For spyder-ide/spyder#7447.
@@ -298,6 +302,7 @@ def create_application():
     """Create application and patch sys.exit."""
     # Our QApplication
     app = qapplication()
+    collect_garbage_in_main_thread(app)
 
     # ---- Load the selected theme
     # Must be done before APP_STYLESHEET is accessed so the theme stylesheet is
