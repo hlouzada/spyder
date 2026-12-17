@@ -1,6 +1,6 @@
 #!/bin/bash
 # Dump the stacks of the test process when pytest_log.txt stops growing,
-# then kill it so run_tests.sh moves on to its next attempt.
+# then end the step so the job log becomes readable.
 LIMIT=${HANG_LIMIT:-300}
 PYSPY=$(command -v py-spy)
 while true; do
@@ -22,7 +22,8 @@ while true; do
         echo "=== py-spy kernel $pid"
         sudo "$PYSPY" dump --pid "$pid" 2>&1 | head -n 80
     done
-    echo "=== killing the test process"
+    echo "=== ending the step"
     sudo kill -9 $(pgrep -f '^python[0-9.]* runtests.py')
-    touch pytest_log.txt
+    kill -9 "$PPID"
+    exit 0
 done
