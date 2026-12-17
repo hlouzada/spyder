@@ -9,6 +9,7 @@
 # Standard library imports
 import configparser
 import functools
+import gc
 from math import pi
 import logging
 import os
@@ -22,6 +23,7 @@ from urllib.parse import unquote
 # Third party imports
 from qtpy.compat import from_qvariant, to_qvariant
 from qtpy.QtCore import (
+    QAbstractEventDispatcher,
     QEvent,
     QLibraryInfo,
     QLocale,
@@ -115,6 +117,38 @@ def get_origin_filename():
     while f.f_back is not None:
         f = f.f_back
     return f.f_code.co_filename
+
+
+def collect_due_generations():
+    """
+    Collect the oldest generation whose count passed its threshold.
+
+    Collecting a generation also collects the younger ones.
+    """
+    counts = gc.get_count()
+    thresholds = gc.get_threshold()
+    for generation in reversed(range(len(counts))):
+        threshold = thresholds[generation]
+        if threshold and counts[generation] > threshold:
+            gc.collect(generation)
+            return
+
+
+def collect_garbage_in_main_thread(app):
+    """
+    Run the cyclic garbage collector only in the main thread.
+
+    Disables automatic collection and calls `collect_due_generations` each
+    time the main event loop is about to wait for events.
+
+    Automatic collection runs in whichever thread allocates. When it frees
+    QObjects in another thread, PySide6 can deadlock. ~QObject in that thread
+    holds a signal-slot mutex and waits for the GIL, while the main thread
+    holds the GIL and waits for the same mutex.
+    """
+    gc.disable()
+    dispatcher = QAbstractEventDispatcher.instance(app.thread())
+    dispatcher.aboutToBlock.connect(collect_due_generations)
 
 
 def qapplication(translate=True, test_time=3):
