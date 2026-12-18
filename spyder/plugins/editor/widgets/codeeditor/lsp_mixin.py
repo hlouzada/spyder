@@ -342,6 +342,7 @@ class LSPMixin:
         self.update_diagnostics_thread.finished.connect(
             self.finish_code_analysis)
         self._diagnostics = []
+        self._block_data_with_diagnostics = []
 
         self.leading_whitespaces = {}
 
@@ -1029,8 +1030,9 @@ class LSPMixin:
         self.setUpdatesEnabled(False)
         self.clear_extra_selections("code_analysis_highlight")
         self.clear_extra_selections("code_analysis_underline")
-        for data in self.blockuserdata_list():
+        for data in self._block_data_with_diagnostics:
             data.code_analysis = []
+        self._block_data_with_diagnostics = []
 
         self.setUpdatesEnabled(True)
         # When the new code analysis results are empty, it is necessary
@@ -1162,6 +1164,8 @@ class LSPMixin:
                 # showing them twice or more times on hover.
                 # Fixes spyder-ide/spyder#15618
                 if not self.is_cloned:
+                    if not data.code_analysis:
+                        self._block_data_with_diagnostics.append(data)
                     data.code_analysis.append(
                         (source, code, severity, message)
                     )
